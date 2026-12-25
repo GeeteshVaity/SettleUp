@@ -1,33 +1,116 @@
 package com.gdevs.settleup.viewmodel
 
+import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import com.gdevs.settleup.calculate.calculateSettlements as calculateSettlementResult
+import com.gdevs.settleup.data.LocalGroupRepository
+import com.gdevs.settleup.data.LocalSecurityRepository
+import com.gdevs.settleup.model.ExpenseGroup
 import com.gdevs.settleup.model.Payment
 import com.gdevs.settleup.model.Person
 import com.gdevs.settleup.model.Transaction
-import kotlin.math.abs
-import kotlin.math.min
+import org.json.JSONException
 
-class SettleUpViewModel : ViewModel() {
+class SettleUpViewModel(application: Application) : AndroidViewModel(application) {
+    private val groupRepository = LocalGroupRepository(application)
+    private val securityRepository = LocalSecurityRepository(application)
+    private val _groups = mutableStateListOf<ExpenseGroup>()
+    val groups: List<ExpenseGroup> = _groups
 
-    // --- SCREEN 2: ENTER NAMES ---
-    var numberOfPeople by mutableStateOf("")
-        private set
-
-    // Using mutableStateListOf so Compose sees updates to individual items
     private val _people = mutableStateListOf<Person>()
     val people: List<Person> = _people
 
-    // --- SCREEN 3: PAYMENTS ---
-    // Tracks WHICH person (index 0, 1, 2...) needs the dialog open.
-    // If null, no dialog is shown.
+    var selectedGroupId by mutableStateOf<String?>(null)
+        private set
+
+    val selectedGroup: ExpenseGroup?
+        get() = _groups.firstOrNull { it.id == selectedGroupId }
+
+    var storageError by mutableStateOf<String?>(null)
+        private set
+
+    var hasPassword by mutableStateOf(securityRepository.hasPassword)
+        private set
+
+    var hasRecoveryKey by mutableStateOf(securityRepository.hasRecoveryKey)
+        private set
+
+    private var storageAvailable = true
+
+    init {
+        try {
+            _groups.addAll(groupRepository.loadGroups())
+        } catch (error: JSONException) {
+            Log.e(TAG, "Unable to load locally saved groups", error)
+            storageAvailable = false
+            storageError = "Saved data could not be read. Changes will not be saved."
+        }
+    }
+
+    var numberOfPeople by mutableStateOf("")
+        private set
+
     var selectedPersonIndex by mutableStateOf<Int?>(null)
         private set
 
-    // --- LOGIC ---
+    fun createGroup(name: String): String? {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return null
+        val group = ExpenseGroup(name = cleanName)
+        _groups.add(group)
+        persistGroups()
+        return group.id
+    }
+
+    fun createTrip(name: String, startDateMillis: Long): String? {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return null
+        val trip = ExpenseGroup(
+            name = cleanName,
+            tripDurationDays = 1,
+            tripStartDateMillis = startDateMillis
+        )
+        _groups.add(trip)
+        persistGroups()
+        return trip.id
+    }
+
+    fun openGroup(groupId: String): Boolean {
+        val group = _groups.firstOrNull { it.id == groupId } ?: return false
+        selectedGroupId = groupId
+        _people.clear()
+        _people.addAll(group.members)
+        selectedPersonIndex = null
+        return true
+    }
+
+    fun closeGroup() {
+        selectedGroupId = null
+        _people.clear()
+        selectedPersonIndex = null
+    }
+
+    fun deleteGroup(groupId: String, password: String): Boolean {
+        if (!securityRepository.verifyPassword(password)) return false
+        _groups.removeAll { it.id == groupId }
+        if (selectedGroupId == groupId) closeGroup()
+        persistGroups()
+        return true
+    }
+
+    fun addMember(name: String): Boolean {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty() || selectedGroup == null) return false
+        if (_people.any { it.name.equals(cleanName, ignoreCase = true) }) return false
+        _people.add(Person(name = cleanName))
+        persistSelectedGroup()
+        return true
+    }
 
     fun onPeopleCountChanged(newCount: String) {
         if (newCount.all { it.isDigit() }) {
@@ -53,10 +136,9 @@ class SettleUpViewModel : ViewModel() {
     fun onPersonNameChanged(index: Int, newName: String) {
         if (index >= 0 && index < _people.size) {
             _people[index] = _people[index].copy(name = newName)
+            persistSelectedGroup()
         }
     }
-
-    // --- PAYMENT LOGIC ---
 
     fun openAddPaymentDialog(index: Int) {
         selectedPersonIndex = index
@@ -66,124 +148,180 @@ class SettleUpViewModel : ViewModel() {
         selectedPersonIndex = null
     }
 
-    fun addPayment(amount: Double) {
-        val index = selectedPersonIndex ?: return // Guard clause
+    fun addPayment(amount: Double, description: String): Boolean {
+        if (selectedGroup?.tripDurationDays != null) return false
+        val index = selectedPersonIndex ?: return false
+        val cleanDescription = description.trim()
+        if (amount <= 0.0 || cleanDescription.isEmpty()) return false
 
         if (index >= 0 && index < _people.size) {
             val person = _people[index]
 
-            // 1. Create a NEW MutableList with the old data + new payment
             val updatedPayments = person.payments.toMutableList().apply {
-                add(Payment(amount = amount))
+                add(Payment(amount = amount, description = cleanDescription))
             }
 
-            // 2. Update the person in the list with the new data
             _people[index] = person.copy(payments = updatedPayments)
-
-            // 3. Close dialog
+            persistSelectedGroup()
             closeAddPaymentDialog()
+            return true
         }
+        return false
     }
 
-    fun deletePayment(personIndex: Int, paymentToDelete: Payment) {
+    fun addTripPayment(amount: Double, description: String, dayNumber: Int): Boolean {
+        val index = selectedPersonIndex ?: return false
+        val group = selectedGroup ?: return false
+        val duration = group.tripDurationDays ?: return false
+        val cleanDescription = description.trim()
+        if (amount <= 0.0 || cleanDescription.isEmpty() || dayNumber !in 1..duration) {
+            return false
+        }
+        if (index !in _people.indices) return false
+
+        val person = _people[index]
+        val updatedPayments = person.payments.toMutableList().apply {
+            add(
+                Payment(
+                    amount = amount,
+                    description = cleanDescription,
+                    tripDay = dayNumber
+                )
+            )
+        }
+        _people[index] = person.copy(payments = updatedPayments)
+        persistSelectedGroup()
+        closeAddPaymentDialog()
+        return true
+    }
+
+    fun updatePayment(
+        personIndex: Int,
+        paymentToUpdate: Payment,
+        amount: Double,
+        description: String,
+        password: String
+    ): Boolean {
+        if (!securityRepository.verifyPassword(password) ||
+            amount <= 0.0 || description.isBlank() ||
+            personIndex !in _people.indices
+        ) {
+            return false
+        }
+        val person = _people[personIndex]
+        val paymentIndex = person.payments.indexOfFirst { it.id == paymentToUpdate.id }
+        if (paymentIndex < 0) return false
+        val updatedPayments = person.payments.toMutableList().apply {
+            this[paymentIndex] = paymentToUpdate.copy(
+                amount = amount,
+                description = description.trim()
+            )
+        }
+        _people[personIndex] = person.copy(payments = updatedPayments)
+        persistSelectedGroup()
+        return true
+    }
+
+    fun deletePayment(personIndex: Int, paymentToDelete: Payment, password: String): Boolean {
+        if (!securityRepository.verifyPassword(password)) return false
         if (personIndex >= 0 && personIndex < _people.size) {
             val person = _people[personIndex]
-
-            // 1. Create NEW list without that payment
+            if (person.payments.none { it.id == paymentToDelete.id }) return false
             val updatedPayments = person.payments.toMutableList().apply {
-                remove(paymentToDelete)
+                removeAll { it.id == paymentToDelete.id }
             }
-
-            // 2. Update person
             _people[personIndex] = person.copy(payments = updatedPayments)
+            persistSelectedGroup()
+            return true
         }
+        return false
     }
 
+    fun addTripDay(password: String): Boolean {
+        val group = selectedGroup ?: return false
+        val duration = group.tripDurationDays ?: return false
+        if (!securityRepository.verifyPassword(password) || duration >= MAX_TRIP_DAYS) {
+            return false
+        }
+        updateSelectedGroup(group.copy(tripDurationDays = duration + 1))
+        return true
+    }
 
+    fun removeTripDay(password: String): Boolean {
+        val group = selectedGroup ?: return false
+        val duration = group.tripDurationDays ?: return false
+        if (!securityRepository.verifyPassword(password) || duration <= 1 ||
+            _people.any { person -> person.payments.any { it.tripDay == duration } }
+        ) {
+            return false
+        }
+        updateSelectedGroup(
+            group.copy(
+                tripDurationDays = duration - 1,
+                dailySummaries = group.dailySummaries - duration
+            )
+        )
+        return true
+    }
 
-    // --- SCREEN 4: SETTLEMENTS ---
+    private fun updateSelectedGroup(group: ExpenseGroup) {
+        val groupIndex = _groups.indexOfFirst { it.id == group.id }
+        if (groupIndex < 0) return
+        _groups[groupIndex] = group.copy(members = _people.toList())
+        persistGroups()
+    }
 
-    // State to hold the final calculations
+    fun configurePassword(password: String, recoveryKey: String): Boolean {
+        val configured = securityRepository.configure(password, recoveryKey)
+        hasPassword = securityRepository.hasPassword
+        hasRecoveryKey = securityRepository.hasRecoveryKey
+        return configured
+    }
+
+    fun updatePassword(currentPassword: String, newPassword: String): Boolean =
+        securityRepository.updatePassword(currentPassword, newPassword)
+
+    fun resetPassword(recoveryKey: String, newPassword: String): Boolean =
+        securityRepository.resetPassword(recoveryKey, newPassword)
+
+    fun verifyPassword(password: String): Boolean =
+        securityRepository.verifyPassword(password)
+
+    private companion object {
+        const val MAX_TRIP_DAYS = 365
+        const val TAG = "SettleUpViewModel"
+    }
+
     var transactions by mutableStateOf(listOf<Transaction>())
         private set
 
     var fairShare by mutableStateOf(0.0)
         private set
 
-    /**
-     * Call this when the user clicks "Proceed" or "Calculate"
-     */
-    fun calculateSettlements() {
-        val peopleList = _people
-        val n = peopleList.size
-        if (n == 0) return
+    var settlementTripDay by mutableStateOf<Int?>(null)
+        private set
 
-        // 1. Calculate Fair Share
-        val totalExpense = peopleList.sumOf { it.totalPaid() }
-        val share = totalExpense / n
-        fairShare = share // Update state
-
-        // 2. Calculate Net Balances (Who owes what?)
-        // Positive = Creditor (Needs to receive money)
-        // Negative = Debtor (Needs to pay money)
-        val balances = peopleList.associate {
-            it.name to (it.totalPaid() - share)
-        }
-
-        // 3. Separate into two lists for the greedy algorithm
-        val debtors = mutableListOf<Pair<String, Double>>()
-        val creditors = mutableListOf<Pair<String, Double>>()
-
-        balances.forEach { (name, balance) ->
-            if (balance < -0.01) { // Floating point tolerance
-                debtors.add(name to balance)
-            } else if (balance > 0.01) {
-                creditors.add(name to balance)
-            }
-        }
-
-        // 4. The "Greedy" Settlement Algorithm
-        val calculatedTransactions = mutableListOf<Transaction>()
-
-        var i = 0 // Debtor pointer
-        var j = 0 // Creditor pointer
-
-        while (i < debtors.size && j < creditors.size) {
-            val debtor = debtors[i]
-            val creditor = creditors[j]
-
-            // The amount to settle is the minimum of what the debtor owes
-            // and what the creditor is owed.
-            val amount = min(abs(debtor.second), creditor.second)
-
-            // Round to 2 decimals for cleaner UI
-            val roundedAmount = Math.round(amount * 100.0) / 100.0
-
-            calculatedTransactions.add(
-                Transaction(
-                    from = debtor.first,
-                    to = creditor.first,
-                    amount = roundedAmount
-                )
-            )
-
-            // Adjust remaining balances
-            val remainingDebt = debtor.second + amount
-            val remainingCredit = creditor.second - amount
-
-            // Update the lists with new values
-            debtors[i] = debtor.first to remainingDebt
-            creditors[j] = creditor.first to remainingCredit
-
-            // If settled (close to 0), move to next person
-            if (abs(remainingDebt) < 0.01) {
-                i++
-            }
-            if (remainingCredit < 0.01) {
-                j++
-            }
-        }
-
-        transactions = calculatedTransactions // Update state
+    fun calculateSettlements(tripDay: Int? = settlementTripDay) {
+        settlementTripDay = tripDay
+        val result = calculateSettlementResult(_people, tripDay)
+        fairShare = result.fairShare
+        transactions = result.transactions
     }
+
+    private fun persistSelectedGroup() {
+        val selectedIndex = _groups.indexOfFirst { it.id == selectedGroupId }
+        if (selectedIndex < 0) return
+        _groups[selectedIndex] = _groups[selectedIndex].copy(members = _people.toList())
+        persistGroups()
+    }
+
+    private fun persistGroups() {
+        if (!storageAvailable) return
+        if (!groupRepository.saveGroups(_groups)) {
+            Log.e(TAG, "Unable to save groups to local storage")
+            storageAvailable = false
+            storageError = "Changes could not be saved to this device."
+        }
+    }
+
 }

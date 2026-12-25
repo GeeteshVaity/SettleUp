@@ -1,6 +1,7 @@
 package com.gdevs.settleup.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,14 +13,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun AddPaymentDialog(
     personName: String,
     onDismiss: () -> Unit,
-    onConfirm: (Double) -> Unit
+    onConfirm: (Double, String) -> Boolean
 ) {
     var amountText by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
     // Clean validation: Button is only enabled if text is a valid number
     val isValidAmount = amountText.toDoubleOrNull() != null && amountText.toDouble() > 0
 
@@ -38,10 +42,18 @@ fun AddPaymentDialog(
             Text(text = "Add Payment")
         },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Enter amount paid by $personName:",
                     style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Reason for contribution") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -65,20 +77,25 @@ fun AddPaymentDialog(
                     ),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            if (isValidAmount) {
-                                onConfirm(amountText.toDouble())
+                            if (isValidAmount && description.isNotBlank()) {
+                                if (!onConfirm(amountText.toDouble(), description)) {
+                                    error = "Could not add this contribution."
+                                }
                             }
                         }
                     )
                 )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(amountText.toDouble())
+                    if (!onConfirm(amountText.toDouble(), description)) {
+                        error = "Could not add this contribution."
+                    }
                 },
-                enabled = isValidAmount // Disable if empty or invalid
+                enabled = isValidAmount && description.isNotBlank()
             ) {
                 Text("Add")
             }

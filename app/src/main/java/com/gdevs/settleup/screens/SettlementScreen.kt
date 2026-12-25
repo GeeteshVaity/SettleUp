@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.gdevs.settleup.viewmodel.SettleUpViewModel
+import com.gdevs.settleup.components.ScreenHeading
 
 
 
@@ -21,14 +22,26 @@ import com.gdevs.settleup.viewmodel.SettleUpViewModel
 // =========================
 
 @Composable
-fun SettlementScreen(viewModel: SettleUpViewModel) {
+fun SettlementScreen(viewModel: SettleUpViewModel, onBack: () -> Unit = {}) {
 
     LaunchedEffect(Unit) {
-        viewModel.calculateSettlements()
+        viewModel.calculateSettlements(viewModel.settlementTripDay)
     }
 
     val transactions = viewModel.transactions
     val fairShare = viewModel.fairShare
+    val isTrip = viewModel.selectedGroup?.tripDurationDays != null
+    val settlementDay = viewModel.settlementTripDay
+    val title = when {
+        isTrip && settlementDay != null -> "Day $settlementDay settlement"
+        isTrip -> "Final trip settlement"
+        else -> "Settlement Summary"
+    }
+    val subtitle = when {
+        isTrip && settlementDay != null -> "Settlement for Day $settlementDay only"
+        isTrip -> "All recorded trip days are included"
+        else -> "Here’s how to settle everything fairly"
+    }
 
     Column(
         modifier = Modifier
@@ -36,17 +49,13 @@ fun SettlementScreen(viewModel: SettleUpViewModel) {
             .padding(horizontal = 20.dp)
     ) {
 
-        Text(
-            text = "Settlement Summary",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = 24.dp)
-        )
-
-        Text(
-            text = "Here’s how to settle everything fairly",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
+        TextButton(onClick = onBack, modifier = Modifier.padding(top = 8.dp)) {
+            Text("← Back to group")
+        }
+        ScreenHeading(
+            title = title,
+            subtitle = subtitle,
+            modifier = Modifier.padding(bottom = 20.dp)
         )
 
         SettlementStatsCards(fairShare = fairShare)
@@ -59,8 +68,8 @@ fun SettlementScreen(viewModel: SettleUpViewModel) {
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        if (transactions.isEmpty() && fairShare > 0) {
-            EmptySettlementState()
+        if (transactions.isEmpty()) {
+            EmptySettlementState(hasContributions = fairShare > 0)
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -143,7 +152,7 @@ fun StatCard(
 
 
 @Composable
-fun EmptySettlementState() {
+fun EmptySettlementState(hasContributions: Boolean = true) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -151,11 +160,15 @@ fun EmptySettlementState() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "🎉 All settled!",
+            text = if (hasContributions) "🎉 All settled!" else "No contributions yet",
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            text = "No payments needed. Everyone is square.",
+            text = if (hasContributions) {
+                "No payments needed. Everyone is square."
+            } else {
+                "There are no recorded expenses for this settlement."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp)

@@ -2,101 +2,88 @@
 
 **Split expenses fairly, without stress.**
 
-SettleUp is a modern Android application built with **Kotlin** and **Jetpack Compose** that simplifies the process of splitting bills and expenses among friends. Whether it's a trip, a dinner, or shared household costs, SettleUp calculates the most efficient way to settle debts so everyone is square.
+SettleUp is an offline Android app for tracking shared group and trip expenses. Record what each person pays, see the fair share, and get a clear list of who owes whom.
 
-## 📱 Features
+[![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![Material 3](https://img.shields.io/badge/Material%203-6750A4)](https://m3.material.io/)
+[![MVVM](https://img.shields.io/badge/Architecture-MVVM-2E7D32)](https://developer.android.com/topic/architecture)
 
-* **Dynamic Group Size**: Easily set up a group with a custom number of people (minimum 2).
-* **Name Customization**: Personalize the experience by entering names for all group members.
-* **Expense Tracking**: Add multiple payments for each individual.
-* **Fair Share Calculation**: Automatically calculates the "fair share" (average) that everyone should have paid.
-* **Smart Settlement Algorithm**: Uses a greedy algorithm to minimize the number of transactions required to settle up.
-* **Clear Results**: view a clean summary of "Who pays Whom" to settle all debts.
-* **Modern UI**: Built with Material Design 3 and Jetpack Compose for a sleek, dark/light theme-aware interface.
+## Features
 
-## 🛠️ Tech Stack
+- Create and manage multiple expense groups and trips.
+- Add group members and record multiple payments with descriptions.
+- Plan trips with a start date, track expenses by day, and adjust trip length.
+- Calculate each member's fair share and generate clear payer-to-payee settlements.
+- Settle a single trip day or calculate the final settlement for the whole trip.
+- Keep groups, members, payments, and trip details stored locally on the device—no account or internet connection required.
+- Optionally protect sensitive actions, such as editing or deleting contributions, with a password and recovery key.
+- Use a modern Material 3 interface built with Jetpack Compose.
 
-* **Language**: [Kotlin](https://kotlinlang.org/)
-* **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) (Material 3)
-* **Architecture**: MVVM (Model-View-ViewModel)
-* **Navigation**: [Jetpack Compose Navigation](https://www.google.com/search?q=https://developer.android.com/guide/navigation/navigation-compose)
-* **Build System**: Gradle (Kotlin DSL)
-* **Minimum SDK**: 24 (Android 7.0)
-* **Target SDK**: 36
+## Screenshots
 
-## 🚀 Getting Started
+| Dashboard | Group details | Settlement |
+| --- | --- | --- |
+| <img src="assets/images/Dashbord.jpeg" alt="SettleUp dashboard" width="220"> | <img src="assets/images/Group.jpeg" alt="Group details with member contributions" width="220"> | <img src="assets/images/settlement.png" alt="Settlement summary showing fair share and payments" width="220"> |
 
-### Prerequisites
+## How to use
 
-* Android Studio Ladybug (or newer recommended)
-* JDK 17 or higher
+1. Create a group or a trip from the dashboard.
+2. Open it and add the people sharing expenses.
+3. Record each person's payments. For trips, select the day the expense belongs to.
+4. Choose **Settle up** to see the fair share and the transactions needed to balance the group. For a trip, settle an individual day or end the trip to calculate the final totals.
 
-### Installation
+## Tech stack
 
-1. **Clone the repository**
-```bash
-git clone https://github.com/yourusername/settleup.git
-cd settleup
+- **Language:** Kotlin
+- **UI:** Jetpack Compose and Material 3
+- **Architecture:** MVVM with a shared `SettleUpViewModel`
+- **Navigation:** Jetpack Compose Navigation
+- **Local storage:** JSON in Android `SharedPreferences`
+- **Build system:** Gradle with Kotlin DSL
+- **Minimum Android version:** Android 7.0 (API 24)
+- **Target Android SDK:** 36
 
+## Getting started
+
+### Requirements
+
+- Android Studio
+- JDK 17 or newer
+- Android SDK 36
+
+### Build and run
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/GeeteshVaity/SettleUp.git
+   cd SettleUp
+   ```
+
+2. Open the project in Android Studio and let Gradle sync.
+3. Select an emulator or Android device running API 24 or newer.
+4. Run the `app` configuration.
+
+To build a debug APK from the command line on Windows:
+
+```powershell
+.\gradlew.bat assembleDebug
 ```
 
+The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-2. **Open in Android Studio**
-* Launch Android Studio.
-* Select "Open" and navigate to the cloned directory.
-
-
-3. **Build the Project**
-* Let Gradle sync the dependencies.
-* Click the **Run** button (green play icon) to build and deploy the app to an emulator or physical device.
-
-
-
-## 📖 Usage Guide
-
-1. **Home Screen**: Enter the number of people in your group (e.g., 3) and click "Continue".
-2. **Name Entry**: Enter the names of the people involved (e.g., Alice, Bob, Charlie).
-3. **Add Payments**:
-* Tap on a person's card to add an expense they paid for.
-* You can add multiple payments per person.
-* Expand the card to view or delete specific payment entries.
-
-
-4. **Settle Up**: Click the "Settle up" button to view the results.
-5. **Settlement Screen**:
-* **Fair Share**: See the average amount each person should have spent.
-* **Transactions**: View the calculated list of payments (e.g., "Alice pays Bob ₹150") to balance the group.
-
-
-
-## 📂 Project Structure
+## Project structure
 
 ```text
-com.gdevs.settleup
-├── components         # Reusable UI components (PersonCard, AddPaymentDialog)
-├── model              # Data classes (Person, Payment, Transaction)
-├── navigations        # AppNavHost and navigation logic
-├── screens            # Main screens (Home, NameEntry, PaymentEntry, Settlement)
-├── ui.theme           # Theme definitions (Color, Type, Shape)
-├── viewmodel          # SettleUpViewModel (Business logic & state management)
-└── MainActivity.kt    # Entry point
-
+app/src/main/java/com/gdevs/settleup/
+├── calculate/       # Fair-share and settlement calculations
+├── components/      # Reusable Compose UI components
+├── data/            # Local repositories and trip utilities
+├── model/           # Groups, people, payments, and transactions
+├── navigations/     # Compose navigation
+├── screens/         # Dashboard, group, payment, settlement, and settings screens
+├── ui/theme/        # Material theme, colors, typography, and shapes
+├── viewmodel/       # Shared app state and expense operations
+└── MainActivity.kt  # Application entry point
 ```
-
-## 🤝 Contributing
-
-Contributions are welcome! If you have suggestions for improvements or bug fixes:
-
-1. Fork the repository.
-2. Create a new branch (`git checkout -b feature/AmazingFeature`).
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`).
-4. Push to the branch (`git push origin feature/AmazingFeature`).
-5. Open a Pull Request.
-
-## 📄 License
-
-This project is licensed under the [MIT License](https://www.google.com/search?q=LICENSE) - see the https://www.google.com/search?q=LICENSE file for details.
-
----
-
-*Developed with ❤️ by GDevs*

@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 
@@ -23,6 +25,7 @@ import com.gdevs.settleup.components.AddPaymentDialog
 import com.gdevs.settleup.components.PersonCard
 import com.gdevs.settleup.model.Payment
 import com.gdevs.settleup.viewmodel.SettleUpViewModel
+import com.gdevs.settleup.components.ScreenHeading
 
 
 @Composable
@@ -36,26 +39,20 @@ fun PaymentEntryScreen(viewModel: SettleUpViewModel, navController: NavControlle
             .padding(horizontal = 20.dp)
     ) {
 
-        // 🔹 Header
-        Text(
-            text = "Add payments",
-            style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = 24.dp)
-        )
-
-        Text(
-            text = "Tap a person to add how much they paid",
-            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+        ScreenHeading(
+            title = "Add payments",
+            subtitle = "Tap a person to add how much they paid",
+            modifier = Modifier.padding(top = 24.dp, bottom = 20.dp)
         )
 
         // 🔹 People list (adjustable height)
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 480.dp), // ⭐ KEY FIX
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             itemsIndexed(people) { index, person ->
                 PersonCard(
@@ -65,25 +62,27 @@ fun PaymentEntryScreen(viewModel: SettleUpViewModel, navController: NavControlle
                     onCardClick = {
                         viewModel.openAddPaymentDialog(index)
                     },
-                    onDeletePaymentClick = { payment ->
-                        viewModel.deletePayment(index, payment)
-                    }
+                    canDeletePayments = false,
+                    onDeletePaymentClick = {}
                 )
             }
         }
 
         // 🔹 Primary action (now hugs the list)
         Button(
-            onClick = { navController.navigate("settlement") },
+            onClick = {
+                viewModel.calculateSettlements(null)
+                navController.navigate("settlement")
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 20.dp, bottom = 24.dp)
                 .height(54.dp),
-            shape = androidx.compose.material3.MaterialTheme.shapes.large
+            shape = MaterialTheme.shapes.medium
         ) {
             Text(
                 text = "Settle up",
-                style = androidx.compose.material3.MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.labelLarge
             )
         }
     }
@@ -93,8 +92,8 @@ fun PaymentEntryScreen(viewModel: SettleUpViewModel, navController: NavControlle
         AddPaymentDialog(
             personName = people[activeIndex].name,
             onDismiss = { viewModel.closeAddPaymentDialog() },
-            onConfirm = { amount ->
-                viewModel.addPayment(amount)
+            onConfirm = { amount, description ->
+                viewModel.addPayment(amount, description)
             }
         )
     }
