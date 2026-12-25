@@ -127,6 +127,7 @@ fun GroupDetailScreen(viewModel: SettleUpViewModel, navController: NavController
     }
     val memberCount = viewModel.people.size
     val memberLabel = if (memberCount == 1) "1 member" else "$memberCount members"
+    val memberNames = viewModel.people.associate { it.id to it.name }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
@@ -325,7 +326,7 @@ fun GroupDetailScreen(viewModel: SettleUpViewModel, navController: NavController
                         name = person.name,
                         totalAmount = displayedPayments.sumOf { it.amount },
                         payments = displayedPayments,
-                        memberNames = viewModel.people.associate { it.id to it.name },
+                        memberNames = memberNames,
                         onCardClick = { viewModel.openAddPaymentDialog(index) },
                         onEditPaymentClick = { payment ->
                             paymentToEdit = index to payment
@@ -525,9 +526,7 @@ fun GroupDetailScreen(viewModel: SettleUpViewModel, navController: NavController
                             participants = if (payment.participantIds.isEmpty()) {
                                 emptyList()
                             } else {
-                                payment.participantIds.mapNotNull { id ->
-                                    viewModel.people.firstOrNull { it.id == id }?.name
-                                }
+                                payment.participantIds.mapNotNull { id -> memberNames[id] }
                             }
                         )
                     }
@@ -566,7 +565,7 @@ fun GroupDetailScreen(viewModel: SettleUpViewModel, navController: NavController
         val start = tripStartDate
         val duration = durationDays
         if (start != null && duration != null) {
-            val namesById = viewModel.people.associate { it.id to it.name }
+            val namesById = memberNames
             val allNames = viewModel.people.map { it.name }
             val receiptDays = (1..duration).map { day ->
                 val receipts = viewModel.people.flatMap { person ->

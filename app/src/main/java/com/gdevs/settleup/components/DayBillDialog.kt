@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,10 +24,12 @@ import com.gdevs.settleup.data.BillPayment
 import com.gdevs.settleup.data.BillTransfer
 import com.gdevs.settleup.data.buildDayBillText
 import com.gdevs.settleup.data.formatBillAmount
-import com.gdevs.settleup.data.renderDayBillBitmap
-import com.gdevs.settleup.data.shareBillPng
+import com.gdevs.settleup.data.shareDayBillPng
 import com.gdevs.settleup.ui.theme.NeoInk
 import com.gdevs.settleup.ui.theme.NeoMuted
+import kotlinx.coroutines.launch
+
+private const val MAX_PREVIEW_ROWS = 40
 
 @Composable
 fun DayBillDialog(
@@ -39,9 +42,14 @@ fun DayBillDialog(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
     val total = payments.sumOf { it.amount }
+    // Long lists show a short preview. The copied text and the PNG include every row.
+    val previewPayments = remember(payments) { payments.take(MAX_PREVIEW_ROWS) }
+    val previewTransfers = remember(transfers) { transfers.take(MAX_PREVIEW_ROWS) }
     val billText = remember(groupName, dayNumber, dateLabel, payments, transfers) {
         buildDayBillText(groupName, dayNumber, dateLabel, payments, transfers)
     }
@@ -78,7 +86,7 @@ fun DayBillDialog(
                         color = NeoMuted
                     )
                 } else {
-                    payments.forEachIndexed { index, payment ->
+                    previewPayments.forEachIndexed { index, payment ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -111,6 +119,14 @@ fun DayBillDialog(
                                 color = NeoInk
                             )
                         }
+                    }
+                    if (payments.size > previewPayments.size) {
+                        Text(
+                            "…and ${payments.size - previewPayments.size} more payments. " +
+                                "Copy summary or Share PNG has all.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NeoMuted
+                        )
                     }
                 }
                 NeoDivider(Modifier.padding(vertical = 2.dp))
@@ -145,7 +161,7 @@ fun DayBillDialog(
                         color = NeoMuted
                     )
                 } else {
-                    transfers.forEach { transfer ->
+                    previewTransfers.forEach { transfer ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -181,10 +197,18 @@ fun DayBillDialog(
                             )
                         }
                     }
+                    if (transfers.size > previewTransfers.size) {
+                        Text(
+                            "…and ${transfers.size - previewTransfers.size} more payments. " +
+                                "Copy summary or Share PNG has all.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NeoMuted
+                        )
+                    }
                 }
                 if (shareFailed) {
                     Text(
-                        "Could not open the share sheet. Try Copy summary instead.",
+                        "Could not share the PNG. Try Copy summary if the list is very long.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -194,21 +218,26 @@ fun DayBillDialog(
         confirmButton = {
             NeoButton(
                 onClick = {
-                    val bitmap = renderDayBillBitmap(
-                        groupName = groupName,
-                        dayNumber = dayNumber,
-                        dateLabel = dateLabel,
-                        payments = payments,
-                        transfers = transfers
-                    )
-                    shareFailed = !shareBillPng(
-                        context = context,
-                        bitmap = bitmap,
-                        fileName = "settleup_bill_day_${dayNumber}_${System.currentTimeMillis()}.png"
-                    )
+                    if (isSharing) return@NeoButton
+                    isSharing = true
+                    shareFailed = false
+                    scope.launch {
+                        val shared = shareDayBillPng(
+                            context = context,
+                            groupName = groupName,
+                            dayNumber = dayNumber,
+                            dateLabel = dateLabel,
+                            payments = payments,
+                            transfers = transfers,
+                            fileName = "settleup_bill_day_${dayNumber}_${System.currentTimeMillis()}.png"
+                        )
+                        isSharing = false
+                        shareFailed = !shared
+                    }
                 },
+                enabled = !isSharing,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Share PNG", maxLines = 1) }
+            ) { Text(if (isSharing) "Making PNG..." else "Share PNG", maxLines = 1) }
         },
         dismissButton = {
             Column(

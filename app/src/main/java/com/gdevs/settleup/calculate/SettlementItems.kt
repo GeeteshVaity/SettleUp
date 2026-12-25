@@ -34,11 +34,15 @@ fun buildSettlementItems(
     day: Int?,
     settled: List<SettledTransfer>,
     tripStartDateMillis: Long?,
-    currentResult: SettlementResult? = null
+    currentResult: SettlementResult? = null,
+    resultForDay: ((Int?) -> SettlementResult)? = null
 ): List<SettlementItem> {
+    fun resultFor(targetDay: Int?): SettlementResult =
+        resultForDay?.invoke(targetDay) ?: calculateSettlements(people, targetDay)
+
     if (day == null || tripStartDateMillis == null) {
         val transactions = currentResult?.transactions
-            ?: calculateSettlements(people, day).transactions
+            ?: resultFor(day).transactions
         return transactions
             .filterNot { isTransferSettled(settled, day, it) }
             .map { SettlementItem(scopeDay = day, transaction = it) }
@@ -46,7 +50,7 @@ fun buildSettlementItems(
 
     val items = mutableListOf<SettlementItem>()
     for (earlierDay in 1 until day) {
-        calculateSettlements(people, earlierDay).transactions.forEach { transaction ->
+        resultFor(earlierDay).transactions.forEach { transaction ->
             if (!isTransferSettled(settled, earlierDay, transaction)) {
                 items.add(
                     SettlementItem(
@@ -62,7 +66,7 @@ fun buildSettlementItems(
         }
     }
     val currentTransactions = currentResult?.transactions
-        ?: calculateSettlements(people, day).transactions
+        ?: resultFor(day).transactions
     currentTransactions.forEach { transaction ->
         if (!isTransferSettled(settled, day, transaction)) {
             items.add(SettlementItem(scopeDay = day, transaction = transaction))

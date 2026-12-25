@@ -3,6 +3,7 @@ package com.gdevs.settleup.data
 import android.content.Context
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -105,7 +106,9 @@ internal object PasswordHasher {
     }
 
     private fun ByteArray.toHex(): String =
-        joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        joinToString(separator = "") { byte ->
+            String.format(Locale.ROOT, "%02x", byte.toInt() and 0xff)
+        }
 
     private fun String.decodeHex(): ByteArray {
         require(length % 2 == 0) { "Invalid hex data" }

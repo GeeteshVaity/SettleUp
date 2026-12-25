@@ -113,6 +113,17 @@ To build a debug APK from the command line on Windows:
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
+## GitHub releases
+
+Every push to `master` runs the GitHub Actions workflow: it runs the Android
+unit tests, builds a debug-signed APK, and publishes it as an asset on a new
+GitHub Release. Release tags use `v1.0.<build number>`; the APK's Android
+version code also increases with each workflow run.
+
+The APK uses Android's default debug signing key. A production-signed release
+for Google Play or other distribution requires configuring a private signing
+key and GitHub Actions secrets.
+
 ## Project structure
 
 ```text

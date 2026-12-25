@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import com.gdevs.settleup.calculate.SettlementItem
 import com.gdevs.settleup.calculate.SettlementResult
+import com.gdevs.settleup.calculate.buildSettlementItems
 import com.gdevs.settleup.calculate.calculateSettlements as calculateSettlementResult
 import com.gdevs.settleup.data.LocalGroupRepository
 import com.gdevs.settleup.data.LocalSecurityRepository
@@ -43,6 +45,8 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         private set
 
     private var storageAvailable = true
+    private var lastPaymentId = 0L
+    private val dayResultCache = mutableMapOf<Int?, SettlementResult>()
 
     init {
         try {
@@ -88,6 +92,8 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         _people.clear()
         _people.addAll(group.members)
         selectedPersonIndex = null
+        lastPaymentId = _people.flatMap { it.payments }.maxOfOrNull { it.id } ?: 0L
+        dayResultCache.clear()
         return true
     }
 
@@ -95,7 +101,17 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         selectedGroupId = null
         _people.clear()
         selectedPersonIndex = null
+        dayResultCache.clear()
     }
+
+    // Payment ids must be unique, even when two payments are added in the same millisecond.
+    private fun nextPaymentId(): Long {
+        lastPaymentId = maxOf(System.currentTimeMillis(), lastPaymentId + 1L)
+        return lastPaymentId
+    }
+
+    private fun isValidAmount(amount: Double): Boolean =
+        amount.isFinite() && amount > 0.0 && amount <= MAX_PAYMENT_AMOUNT
 
     fun deleteGroup(groupId: String, password: String): Boolean {
         if (!securityRepository.verifyPassword(password)) return false
@@ -158,7 +174,7 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         if (selectedGroup?.tripDurationDays != null) return false
         val index = selectedPersonIndex ?: return false
         val cleanDescription = description.trim()
-        if (amount <= 0.0 || cleanDescription.isEmpty()) return false
+        if (!isValidAmount(amount) || cleanDescription.isEmpty()) return false
 
         if (index >= 0 && index < _people.size) {
             val person = _people[index]
@@ -167,6 +183,7 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
             val updatedPayments = person.payments.toMutableList().apply {
                 add(
                     Payment(
+                        id = nextPaymentId(),
                         amount = amount,
                         description = cleanDescription,
                         participantIds = participants
@@ -192,7 +209,7 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         val group = selectedGroup ?: return false
         val duration = group.tripDurationDays ?: return false
         val cleanDescription = description.trim()
-        if (amount <= 0.0 || cleanDescription.isEmpty() || dayNumber !in 1..duration) {
+        if (!isValidAmount(amount) || cleanDescription.isEmpty() || dayNumber !in 1..duration) {
             return false
         }
         if (index !in _people.indices) return false
@@ -202,6 +219,7 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         val updatedPayments = person.payments.toMutableList().apply {
             add(
                 Payment(
+                    id = nextPaymentId(),
                     amount = amount,
                     description = cleanDescription,
                     tripDay = dayNumber,
@@ -231,7 +249,7 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         password: String
     ): Boolean {
         if (!securityRepository.verifyPassword(password) ||
-            amount <= 0.0 || description.isBlank() ||
+            !isValidAmount(amount) || description.isBlank() ||
             personIndex !in _people.indices
         ) {
             return false
@@ -345,6 +363,7 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
 
     private companion object {
         const val MAX_TRIP_DAYS = 365
+        const val MAX_PAYMENT_AMOUNT = 1_000_000_000.0
         const val TAG = "SettleUpViewModel"
     }
 
@@ -362,13 +381,30 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
 
     fun calculateSettlements(tripDay: Int? = settlementTripDay) {
         settlementTripDay = tripDay
-        settlementResult = calculateSettlementResult(_people, tripDay)
+        settlementResult = settlementResultFor(tripDay)
+    }
+
+    private fun settlementResultFor(tripDay: Int?): SettlementResult =
+        dayResultCache.getOrPut(tripDay) { calculateSettlementResult(_people, tripDay) }
+
+    // Uses cached day results, so marking payments done does not recalculate every trip day.
+    fun settlementItems(tripDay: Int? = settlementTripDay): List<SettlementItem> {
+        val group = selectedGroup ?: return emptyList()
+        return buildSettlementItems(
+            people = _people,
+            day = tripDay,
+            settled = group.settledTransfers,
+            tripStartDateMillis = group.tripStartDateMillis,
+            currentResult = settlementResultFor(tripDay),
+            resultForDay = { day -> settlementResultFor(day) }
+        )
     }
 
     private fun persistSelectedGroup() {
         val selectedIndex = _groups.indexOfFirst { it.id == selectedGroupId }
         if (selectedIndex < 0) return
         _groups[selectedIndex] = _groups[selectedIndex].copy(members = _people.toList())
+        dayResultCache.clear()
         persistGroups()
     }
 

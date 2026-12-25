@@ -37,7 +37,6 @@ import com.gdevs.settleup.calculate.MutualCancellation
 import com.gdevs.settleup.calculate.SettlementDebt
 import com.gdevs.settleup.calculate.SettlementItem
 import com.gdevs.settleup.calculate.SettlementResult
-import com.gdevs.settleup.calculate.buildSettlementItems
 import com.gdevs.settleup.components.NeoAlertDialog
 import com.gdevs.settleup.components.NeoButton
 import com.gdevs.settleup.components.NeoCard
@@ -63,18 +62,10 @@ fun SettlementScreen(viewModel: SettleUpViewModel, onBack: () -> Unit = {}) {
 
     val result = viewModel.settlementResult
     val groupSnapshot = viewModel.selectedGroup
-    val settledTransfers = groupSnapshot?.settledTransfers.orEmpty()
-    val tripStartDate = groupSnapshot?.tripStartDateMillis
     val isTrip = groupSnapshot?.tripDurationDays != null
     val settlementDay = viewModel.settlementTripDay
     val items = remember(result, groupSnapshot, settlementDay) {
-        buildSettlementItems(
-            people = viewModel.people,
-            day = settlementDay,
-            settled = settledTransfers,
-            tripStartDateMillis = tripStartDate,
-            currentResult = result
-        )
+        viewModel.settlementItems(settlementDay)
     }
     var pendingDone by remember { mutableStateOf<SettlementItem?>(null) }
     val title = when {

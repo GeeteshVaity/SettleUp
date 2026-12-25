@@ -88,7 +88,10 @@ class LocalGroupRepository(context: Context) {
                                     val transferJson = transfersJson.getJSONObject(transferIndex)
                                     add(
                                         SettledTransfer(
-                                            scopeDay = if (transferJson.has("scopeDay")) {
+                                            scopeDay = if (
+                                                transferJson.has("scopeDay") &&
+                                                !transferJson.isNull("scopeDay")
+                                            ) {
                                                 transferJson.getInt("scopeDay")
                                             } else {
                                                 null
@@ -149,14 +152,14 @@ class LocalGroupRepository(context: Context) {
             groupJson.put("dailySummaries", summariesJson)
             val settledJson = JSONArray()
             group.settledTransfers.forEach { transfer ->
-                settledJson.put(
-                    JSONObject()
-                        .put("scopeDay", transfer.scopeDay ?: JSONObject.NULL)
-                        .put("from", transfer.from)
-                        .put("to", transfer.to)
-                        .put("amountPaise", transfer.amountPaise)
-                        .put("settledAt", transfer.settledAt)
-                )
+                val transferJson = JSONObject()
+                    .put("from", transfer.from)
+                    .put("to", transfer.to)
+                    .put("amountPaise", transfer.amountPaise)
+                    .put("settledAt", transfer.settledAt)
+                // Only save scopeDay when it has a value, so old and new data load safely.
+                transfer.scopeDay?.let { transferJson.put("scopeDay", it) }
+                settledJson.put(transferJson)
             }
             groupJson.put("settledTransfers", settledJson)
             groupsJson.put(groupJson)

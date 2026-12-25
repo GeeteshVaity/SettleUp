@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,9 @@ import com.gdevs.settleup.data.shareTripReceiptPdf
 import com.gdevs.settleup.ui.theme.NeoInk
 import com.gdevs.settleup.ui.theme.NeoMuted
 import com.gdevs.settleup.ui.theme.NeoYellow
+import kotlinx.coroutines.launch
+
+private const val MAX_PREVIEW_PAYMENTS = 80
 
 @Composable
 fun TripReceiptDialog(
@@ -40,9 +44,22 @@ fun TripReceiptDialog(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
     val grandTotal = days.sumOf { it.total }
+    // The preview shows a limited number of payment rows. The PDF and copied text have all.
+    val previewDays = remember(days) {
+        var remaining = MAX_PREVIEW_PAYMENTS
+        days.map { day ->
+            val shown = day.payments.take(remaining)
+            remaining -= shown.size
+            day to shown
+        }
+    }
+    val hiddenPaymentCount =
+        days.sumOf { it.payments.size } - previewDays.sumOf { it.second.size }
     val receiptText = remember(groupName, startDateLabel, endDateLabel, days, closingText) {
         buildTripReceiptText(groupName, startDateLabel, endDateLabel, days, closingText)
     }
@@ -128,7 +145,7 @@ fun TripReceiptDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = NeoInk
                 )
-                days.forEach { day ->
+                previewDays.forEach { (day, dayPreviewPayments) ->
                     Text(
                         "Day ${day.dayNumber} · ${day.dateLabel}",
                         style = MaterialTheme.typography.bodyMedium,
@@ -142,7 +159,7 @@ fun TripReceiptDialog(
                             color = NeoMuted
                         )
                     } else {
-                        day.payments.forEachIndexed { index, payment ->
+                        dayPreviewPayments.forEachIndexed { index, payment ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -180,6 +197,14 @@ fun TripReceiptDialog(
                         }
                     }
                 }
+                if (hiddenPaymentCount > 0) {
+                    Text(
+                        "…and $hiddenPaymentCount more payments are listed in the PDF " +
+                            "and copied receipt.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NeoMuted
+                    )
+                }
                 NeoCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -205,7 +230,7 @@ fun TripReceiptDialog(
                 }
                 if (shareFailed) {
                     Text(
-                        "Could not open the share sheet. Try Copy receipt instead.",
+                        "Could not share the PDF. Try Copy receipt instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -215,14 +240,22 @@ fun TripReceiptDialog(
         confirmButton = {
             NeoButton(
                 onClick = {
-                    shareFailed = !shareTripReceiptPdf(
-                        context = context,
-                        blocks = receiptBlocks,
-                        fileName = "settleup_trip_receipt_${System.currentTimeMillis()}.pdf"
-                    )
+                    if (isSharing) return@NeoButton
+                    isSharing = true
+                    shareFailed = false
+                    scope.launch {
+                        val shared = shareTripReceiptPdf(
+                            context = context,
+                            blocks = receiptBlocks,
+                            fileName = "settleup_trip_receipt_${System.currentTimeMillis()}.pdf"
+                        )
+                        isSharing = false
+                        shareFailed = !shared
+                    }
                 },
+                enabled = !isSharing,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Share PDF", maxLines = 1) }
+            ) { Text(if (isSharing) "Making PDF..." else "Share PDF", maxLines = 1) }
         },
         dismissButton = {
             Column(

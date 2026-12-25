@@ -11,6 +11,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -268,6 +270,7 @@ fun buildTripReceiptBlocks(
 }
 
 private const val BILL_WIDTH = 1080
+private const val MAX_BILL_BITMAP_HEIGHT = 10_000
 
 private data class BillTextOp(val text: String, val x: Float, val baseline: Float, val paint: Paint)
 private data class BillRuleOp(val top: Float, val height: Float)
@@ -280,16 +283,6 @@ fun renderDayBillBitmap(
     transfers: List<BillTransfer>
 ): Bitmap = renderBillBitmap(
     buildDayBillBlocks(groupName, dayNumber, dateLabel, payments, transfers)
-)
-
-fun renderTripReceiptBitmap(
-    groupName: String,
-    startDateLabel: String,
-    endDateLabel: String,
-    days: List<ReceiptDay>,
-    closingText: String
-): Bitmap = renderBillBitmap(
-    buildTripReceiptBlocks(groupName, startDateLabel, endDateLabel, days, closingText)
 )
 
 /** Draws receipt blocks as a PNG-ready bitmap in the app's neo-brutalist style. */
@@ -436,6 +429,8 @@ fun renderBillBitmap(blocks: List<BillBlock>): Bitmap {
 
     val cardBottom = y + pad - 10f
     val height = (cardBottom + shadow + margin).toInt()
+    // A very long bill can run out of memory as one image. Stop safely instead of crashing.
+    require(height <= MAX_BILL_BITMAP_HEIGHT) { "Bill is too long for a PNG image" }
 
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
@@ -475,67 +470,93 @@ fun renderBillBitmap(blocks: List<BillBlock>): Bitmap {
 }
 
 /**
- * Saves the PNG in the app cache and opens the Android share sheet for it.
+ * Draws the day bill PNG and opens the share sheet. The work runs off the main thread.
  */
-fun shareBillPng(context: Context, bitmap: Bitmap, fileName: String): Boolean = runCatching {
-    val directory = File(context.cacheDir, "bills").apply { mkdirs() }
-    // Remove only old generated receipts, never other files.
-    directory.listFiles()?.forEach { old ->
-        if (old.name != fileName && old.name.startsWith("settleup_bill_")) old.delete()
-    }
-    val file = File(directory, fileName)
-    FileOutputStream(file).use { output ->
-        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-            error("Could not write PNG")
-        }
-    }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "SettleUp receipt")
-        clipData = ClipData.newRawUri("SettleUp receipt PNG", uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    val chooser = Intent.createChooser(sendIntent, "Share receipt PNG").apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(chooser)
-    true
-}.getOrDefault(false)
+suspend fun shareDayBillPng(
+    context: Context,
+    groupName: String,
+    dayNumber: Int,
+    dateLabel: String,
+    payments: List<BillPayment>,
+    transfers: List<BillTransfer>,
+    fileName: String
+): Boolean {
+    val file = withContext(Dispatchers.Default) {
+        runCatching {
+            val bitmap = renderDayBillBitmap(groupName, dayNumber, dateLabel, payments, transfers)
+            try {
+                writeShareFile(context, fileName) { output ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        error("Could not write PNG")
+                    }
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }.getOrNull()
+    } ?: return false
+    return shareFile(context, file, "image/png", "SettleUp day bill", "Share bill PNG")
+}
 
 /**
  * Writes the trip receipt as a multi-page A4 PDF and opens the share sheet.
  * Long trips continue on new pages, so no content is cut off.
+ * The work runs off the main thread.
  */
-fun shareTripReceiptPdf(context: Context, blocks: List<BillBlock>, fileName: String): Boolean =
+suspend fun shareTripReceiptPdf(
+    context: Context,
+    blocks: List<BillBlock>,
+    fileName: String
+): Boolean {
+    val file = withContext(Dispatchers.Default) {
+        runCatching {
+            writeShareFile(context, fileName) { output -> writeBillPdf(blocks, output) }
+        }.getOrNull()
+    } ?: return false
+    return shareFile(
+        context,
+        file,
+        "application/pdf",
+        "SettleUp trip receipt",
+        "Share trip receipt PDF"
+    )
+}
+
+// Files stay in the cache folder. Old receipts are never deleted, so an open share stays valid.
+private fun writeShareFile(
+    context: Context,
+    fileName: String,
+    write: (OutputStream) -> Unit
+): File {
+    val directory = File(context.cacheDir, "bills").apply { mkdirs() }
+    val file = File(directory, fileName)
+    FileOutputStream(file).use { output -> write(output) }
+    return file
+}
+
+private suspend fun shareFile(
+    context: Context,
+    file: File,
+    mimeType: String,
+    subject: String,
+    chooserTitle: String
+): Boolean = withContext(Dispatchers.Main) {
     runCatching {
-        val directory = File(context.cacheDir, "bills").apply { mkdirs() }
-        directory.listFiles()?.forEach { old ->
-            if (old.name != fileName &&
-                (old.name.startsWith("settleup_bill_") || old.name.startsWith("settleup_trip_"))
-            ) {
-                old.delete()
-            }
-        }
-        val file = File(directory, fileName)
-        FileOutputStream(file).use { output -> writeBillPdf(blocks, output) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "SettleUp trip receipt")
-            clipData = ClipData.newRawUri("SettleUp trip receipt PDF", uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            clipData = ClipData.newRawUri(subject, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(sendIntent, "Share trip receipt PDF").apply {
+        val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(chooser)
-        true
-    }.getOrDefault(false)
+    }.isSuccess
+}
 
 private fun writeBillPdf(blocks: List<BillBlock>, output: OutputStream) {
     val ink = Color.parseColor("#141414")

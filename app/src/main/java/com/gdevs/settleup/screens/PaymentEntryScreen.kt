@@ -26,6 +26,7 @@ import com.gdevs.settleup.viewmodel.SettleUpViewModel
 fun PaymentEntryScreen(viewModel: SettleUpViewModel, navController: NavController) {
     val people = viewModel.people
     val activeIndex = viewModel.selectedPersonIndex
+    val memberNames = people.associate { it.id to it.name }
 
     Column(
         modifier = Modifier
@@ -51,7 +52,7 @@ fun PaymentEntryScreen(viewModel: SettleUpViewModel, navController: NavControlle
                     name = person.name,
                     totalAmount = person.totalPaid(),
                     payments = person.payments,
-                    memberNames = people.associate { it.id to it.name },
+                    memberNames = memberNames,
                     onCardClick = {
                         viewModel.openAddPaymentDialog(index)
                     },
