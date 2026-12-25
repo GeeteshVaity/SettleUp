@@ -1,11 +1,12 @@
 package com.gdevs.settleup.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.text.googlefonts.Font
+import androidx.compose.ui.text.googlefonts.GoogleFont
+import androidx.compose.ui.unit.sp
 import com.gdevs.settleup.R
 
 val provider = GoogleFont.Provider(
@@ -14,55 +15,96 @@ val provider = GoogleFont.Provider(
     certificates = R.array.com_google_android_gms_fonts_certs
 )
 
-private val settleUpFontFamily = FontFamily(
-    Font(
-        googleFont = GoogleFont("Inter"),
-        fontProvider = provider,
-    )
+private val spaceGrotesk = GoogleFont("Space Grotesk")
+
+private fun font(weight: FontWeight) = Font(
+    googleFont = spaceGrotesk,
+    fontProvider = provider,
+    weight = weight
+)
+
+val settleUpFontFamily = FontFamily(
+    font(FontWeight.Normal),
+    font(FontWeight.Medium),
+    font(FontWeight.SemiBold),
+    font(FontWeight.Bold)
 )
 
 val bodyFontFamily = settleUpFontFamily
 val displayFontFamily = settleUpFontFamily
 
-// Default Material 3 typography values
-val baseline = Typography()
+private val base = Typography()
 
 val AppTypography = Typography(
-    displayLarge = baseline.displayLarge.copy(
+    displayLarge = base.displayLarge.copy(
+        fontFamily = displayFontFamily,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-1).sp
+    ),
+    displayMedium = base.displayMedium.copy(
+        fontFamily = displayFontFamily,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp
+    ),
+    displaySmall = base.displaySmall.copy(
         fontFamily = displayFontFamily,
         fontWeight = FontWeight.Bold
     ),
-    displayMedium = baseline.displayMedium.copy(
+    headlineLarge = base.headlineLarge.copy(
+        fontFamily = displayFontFamily,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp
+    ),
+    headlineMedium = base.headlineMedium.copy(
         fontFamily = displayFontFamily,
         fontWeight = FontWeight.Bold
     ),
-    displaySmall = baseline.displaySmall.copy(
+    headlineSmall = base.headlineSmall.copy(
+        fontFamily = displayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    titleLarge = base.titleLarge.copy(
+        fontFamily = displayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    titleMedium = base.titleMedium.copy(
+        fontFamily = displayFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    titleSmall = base.titleSmall.copy(
         fontFamily = displayFontFamily,
         fontWeight = FontWeight.SemiBold
     ),
-    headlineLarge = baseline.headlineLarge.copy(
-        fontFamily = displayFontFamily,
-        fontWeight = FontWeight.SemiBold
+    bodyLarge = base.bodyLarge.copy(
+        fontFamily = bodyFontFamily,
+        fontWeight = FontWeight.Medium
     ),
-    headlineMedium = baseline.headlineMedium.copy(
-        fontFamily = displayFontFamily,
-        fontWeight = FontWeight.SemiBold
+    bodyMedium = base.bodyMedium.copy(
+        fontFamily = bodyFontFamily,
+        fontWeight = FontWeight.Medium
     ),
-    headlineSmall = baseline.headlineSmall.copy(
-        fontFamily = displayFontFamily,
-        fontWeight = FontWeight.SemiBold
+    bodySmall = base.bodySmall.copy(
+        fontFamily = bodyFontFamily,
+        fontWeight = FontWeight.Medium
     ),
-    titleLarge = baseline.titleLarge.copy(
-        fontFamily = displayFontFamily,
-        fontWeight = FontWeight.SemiBold
+    labelLarge = base.labelLarge.copy(
+        fontFamily = bodyFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp
     ),
-    titleMedium = baseline.titleMedium.copy(fontFamily = displayFontFamily, fontWeight = FontWeight.Medium),
-    titleSmall = baseline.titleSmall.copy(fontFamily = displayFontFamily, fontWeight = FontWeight.Medium),
-    bodyLarge = baseline.bodyLarge.copy(fontFamily = bodyFontFamily),
-    bodyMedium = baseline.bodyMedium.copy(fontFamily = bodyFontFamily),
-    bodySmall = baseline.bodySmall.copy(fontFamily = bodyFontFamily),
-    labelLarge = baseline.labelLarge.copy(fontFamily = bodyFontFamily),
-    labelMedium = baseline.labelMedium.copy(fontFamily = bodyFontFamily),
-    labelSmall = baseline.labelSmall.copy(fontFamily = bodyFontFamily),
+    labelMedium = base.labelMedium.copy(
+        fontFamily = bodyFontFamily,
+        fontWeight = FontWeight.Bold
+    ),
+    labelSmall = base.labelSmall.copy(
+        fontFamily = bodyFontFamily,
+        fontWeight = FontWeight.Bold
+    )
 )
 
+val NeoStatNumberStyle: TextStyle = TextStyle(
+    fontFamily = displayFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 24.sp,
+    letterSpacing = (-0.5).sp
+)

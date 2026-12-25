@@ -7,12 +7,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import com.gdevs.settleup.calculate.SettlementResult
 import com.gdevs.settleup.calculate.calculateSettlements as calculateSettlementResult
 import com.gdevs.settleup.data.LocalGroupRepository
 import com.gdevs.settleup.data.LocalSecurityRepository
 import com.gdevs.settleup.model.ExpenseGroup
 import com.gdevs.settleup.model.Payment
 import com.gdevs.settleup.model.Person
+import com.gdevs.settleup.model.SettledTransfer
 import com.gdevs.settleup.model.Transaction
 import org.json.JSONException
 
@@ -148,7 +150,11 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         selectedPersonIndex = null
     }
 
-    fun addPayment(amount: Double, description: String): Boolean {
+    fun addPayment(
+        amount: Double,
+        description: String,
+        participantIds: List<String>
+    ): Boolean {
         if (selectedGroup?.tripDurationDays != null) return false
         val index = selectedPersonIndex ?: return false
         val cleanDescription = description.trim()
@@ -156,9 +162,16 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
 
         if (index >= 0 && index < _people.size) {
             val person = _people[index]
+            val participants = normalizeParticipantIds(participantIds)
 
             val updatedPayments = person.payments.toMutableList().apply {
-                add(Payment(amount = amount, description = cleanDescription))
+                add(
+                    Payment(
+                        amount = amount,
+                        description = cleanDescription,
+                        participantIds = participants
+                    )
+                )
             }
 
             _people[index] = person.copy(payments = updatedPayments)
@@ -169,7 +182,12 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         return false
     }
 
-    fun addTripPayment(amount: Double, description: String, dayNumber: Int): Boolean {
+    fun addTripPayment(
+        amount: Double,
+        description: String,
+        dayNumber: Int,
+        participantIds: List<String>
+    ): Boolean {
         val index = selectedPersonIndex ?: return false
         val group = selectedGroup ?: return false
         val duration = group.tripDurationDays ?: return false
@@ -180,12 +198,14 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         if (index !in _people.indices) return false
 
         val person = _people[index]
+        val participants = normalizeParticipantIds(participantIds)
         val updatedPayments = person.payments.toMutableList().apply {
             add(
                 Payment(
                     amount = amount,
                     description = cleanDescription,
-                    tripDay = dayNumber
+                    tripDay = dayNumber,
+                    participantIds = participants
                 )
             )
         }
@@ -193,6 +213,14 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         persistSelectedGroup()
         closeAddPaymentDialog()
         return true
+    }
+
+    // An empty or unchanged full list means the payment is shared by everyone.
+    private fun normalizeParticipantIds(participantIds: List<String>): List<String> {
+        val memberIds = _people.map { it.id }.toSet()
+        val selected = participantIds.filter { it in memberIds }.distinct()
+        if (selected.isEmpty()) return emptyList()
+        return if (selected.size == memberIds.size) emptyList() else selected
     }
 
     fun updatePayment(
@@ -237,6 +265,33 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         return false
     }
 
+    fun markTransferSettled(
+        scopeDay: Int?,
+        from: String,
+        to: String,
+        amountPaise: Long
+    ): Boolean {
+        val group = selectedGroup ?: return false
+        val alreadySettled = group.settledTransfers.any { record ->
+            record.scopeDay == scopeDay &&
+                record.from == from &&
+                record.to == to &&
+                record.amountPaise == amountPaise
+        }
+        if (alreadySettled) return true
+        updateSelectedGroup(
+            group.copy(
+                settledTransfers = group.settledTransfers + SettledTransfer(
+                    scopeDay = scopeDay,
+                    from = from,
+                    to = to,
+                    amountPaise = amountPaise
+                )
+            )
+        )
+        return true
+    }
+
     fun addTripDay(password: String): Boolean {
         val group = selectedGroup ?: return false
         val duration = group.tripDurationDays ?: return false
@@ -258,7 +313,8 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         updateSelectedGroup(
             group.copy(
                 tripDurationDays = duration - 1,
-                dailySummaries = group.dailySummaries - duration
+                dailySummaries = group.dailySummaries - duration,
+                settledTransfers = group.settledTransfers.filterNot { it.scopeDay == duration }
             )
         )
         return true
@@ -292,20 +348,21 @@ class SettleUpViewModel(application: Application) : AndroidViewModel(application
         const val TAG = "SettleUpViewModel"
     }
 
-    var transactions by mutableStateOf(listOf<Transaction>())
+    var settlementResult by mutableStateOf(SettlementResult(0.0, emptyList()))
         private set
 
-    var fairShare by mutableStateOf(0.0)
-        private set
+    val transactions: List<Transaction>
+        get() = settlementResult.transactions
+
+    val fairShare: Double
+        get() = settlementResult.fairShare
 
     var settlementTripDay by mutableStateOf<Int?>(null)
         private set
 
     fun calculateSettlements(tripDay: Int? = settlementTripDay) {
         settlementTripDay = tripDay
-        val result = calculateSettlementResult(_people, tripDay)
-        fairShare = result.fairShare
-        transactions = result.transactions
+        settlementResult = calculateSettlementResult(_people, tripDay)
     }
 
     private fun persistSelectedGroup() {

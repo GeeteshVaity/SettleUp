@@ -1,14 +1,11 @@
 package com.gdevs.settleup.components
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.gdevs.settleup.ui.theme.NeoInk
 
 @Composable
 fun PasswordGateDialog(
@@ -29,14 +27,14 @@ fun PasswordGateDialog(
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    NeoAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, color = NeoInk) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hasPassword) {
                     Text("Enter your password to continue.")
-                    OutlinedTextField(
+                    NeoTextField(
                         value = password,
                         onValueChange = {
                             password = it
@@ -54,27 +52,38 @@ fun PasswordGateDialog(
                             it,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 6.dp)
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 } else {
-                    Text("Set a password and recovery key in Settings before editing.")
+                    Text("Set a password and recovery key in Settings before you edit.")
                 }
             }
         },
         confirmButton = {
             if (hasPassword) {
-                TextButton(onClick = {
-                    if (onConfirm(password)) {
-                        onDismiss()
-                    } else {
-                        error = "Incorrect password or this change is not allowed."
-                    }
-                }) { Text("Confirm") }
+                NeoButton(
+                    onClick = {
+                        if (onConfirm(password)) {
+                            onDismiss()
+                        } else {
+                            error = "Wrong password, or this change is not allowed."
+                        }
+                    },
+                    enabled = password.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Confirm") }
             } else {
-                TextButton(onClick = onOpenSettings) { Text("Open settings") }
+                NeoButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Open settings") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = {
+            NeoTextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("Cancel")
+            }
+        }
     )
 }

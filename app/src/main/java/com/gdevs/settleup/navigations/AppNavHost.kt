@@ -55,7 +55,8 @@ fun AppNavHost(modifier: Modifier) {
         composable(route = "settings") {
             SettingsScreen(
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenAbout = { navController.navigate("aboutDeveloper") }
             )
         }
         composable(route = "aboutDeveloper") {

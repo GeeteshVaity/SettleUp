@@ -10,13 +10,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,11 +22,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.gdevs.settleup.components.NeoButton
+import com.gdevs.settleup.components.NeoCard
+import com.gdevs.settleup.components.NeoIconButton
+import com.gdevs.settleup.components.NeoTextField
 import com.gdevs.settleup.components.ScreenHeading
+import com.gdevs.settleup.ui.theme.NeoCream
+import com.gdevs.settleup.ui.theme.NeoInk
+import com.gdevs.settleup.ui.theme.NeoMuted
 import com.gdevs.settleup.viewmodel.SettleUpViewModel
 
 @Composable
-fun SettingsScreen(viewModel: SettleUpViewModel, onBack: () -> Unit) {
+fun SettingsScreen(
+    viewModel: SettleUpViewModel,
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit = {}
+) {
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var recoveryKey by remember { mutableStateOf("") }
@@ -49,19 +55,18 @@ fun SettingsScreen(viewModel: SettleUpViewModel, onBack: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.padding(top = 8.dp)) {
+        NeoIconButton(onClick = onBack, modifier = Modifier.padding(top = 12.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
         ScreenHeading(
             title = "Settings",
             subtitle = "Your password is required to edit or remove saved contributions and adjust trip length.",
-            modifier = Modifier.padding(bottom = 16.dp)
+            modifier = Modifier.padding(top = 14.dp, bottom = 16.dp)
         )
         message?.let {
             Text(
                 it,
-                color = if (isError) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.primary,
+                color = if (isError) MaterialTheme.colorScheme.error else NeoInk,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
         }
@@ -78,7 +83,7 @@ fun SettingsScreen(viewModel: SettleUpViewModel, onBack: () -> Unit) {
                 SecretField("Confirm recovery key", confirmRecoveryKey) {
                     confirmRecoveryKey = it
                 }
-                Button(
+                                NeoButton(
                     onClick = {
                         if (password != confirmPassword || recoveryKey != confirmRecoveryKey) {
                             message = "The password or recovery key confirmations do not match."
@@ -103,7 +108,7 @@ fun SettingsScreen(viewModel: SettleUpViewModel, onBack: () -> Unit) {
             SettingsCard(title = "Update password") {
                 SecretField("Current password", currentPassword) { currentPassword = it }
                 SecretField("New password", newPassword) { newPassword = it }
-                Button(
+                                NeoButton(
                     onClick = {
                         if (viewModel.updatePassword(currentPassword, newPassword)) {
                             message = "Password updated."
@@ -124,7 +129,7 @@ fun SettingsScreen(viewModel: SettleUpViewModel, onBack: () -> Unit) {
                 Text("Use the secret recovery key you set during initial setup.")
                 SecretField("Recovery key", resetKey) { resetKey = it }
                 SecretField("New password", resetPassword) { resetPassword = it }
-                Button(
+                                NeoButton(
                     onClick = {
                         if (viewModel.resetPassword(resetKey, resetPassword)) {
                             message = "Password reset."
@@ -141,24 +146,34 @@ fun SettingsScreen(viewModel: SettleUpViewModel, onBack: () -> Unit) {
                 ) { Text("Reset password") }
             }
         }
+
+        SettingsCard(title = "Privacy & data") {
+            Text(
+                "Your groups, payments, and password hashes stay on this device. Read the terms and privacy policy to see how your data is handled.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = NeoInk
+            )
+            NeoButton(
+                onClick = onOpenAbout,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Terms & privacy policy", maxLines = 1) }
+        }
     }
 }
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Card(
+    NeoCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        background = NeoCream
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, color = NeoInk)
             content()
         }
     }
@@ -166,7 +181,7 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun SecretField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
+    NeoTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },

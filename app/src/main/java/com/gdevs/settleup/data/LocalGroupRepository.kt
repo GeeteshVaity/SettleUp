@@ -4,6 +4,7 @@ import android.content.Context
 import com.gdevs.settleup.model.ExpenseGroup
 import com.gdevs.settleup.model.Payment
 import com.gdevs.settleup.model.Person
+import com.gdevs.settleup.model.SettledTransfer
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -35,7 +36,16 @@ class LocalGroupRepository(context: Context) {
                                             paymentJson.getInt("tripDay")
                                         } else {
                                             null
-                                        }
+                                        },
+                                        participantIds = paymentJson
+                                            .optJSONArray("participantIds")
+                                            ?.let { idsJson ->
+                                                buildList {
+                                                    for (idIndex in 0 until idsJson.length()) {
+                                                        add(idsJson.getString(idIndex))
+                                                    }
+                                                }
+                                            } ?: emptyList()
                                     )
                                 )
                             }
@@ -71,7 +81,27 @@ class LocalGroupRepository(context: Context) {
                                         put(day, summariesJson.getString(day.toString()))
                                     }
                                 }
-                            } ?: emptyMap()
+                            } ?: emptyMap(),
+                        settledTransfers = groupJson.optJSONArray("settledTransfers")?.let { transfersJson ->
+                            buildList {
+                                for (transferIndex in 0 until transfersJson.length()) {
+                                    val transferJson = transfersJson.getJSONObject(transferIndex)
+                                    add(
+                                        SettledTransfer(
+                                            scopeDay = if (transferJson.has("scopeDay")) {
+                                                transferJson.getInt("scopeDay")
+                                            } else {
+                                                null
+                                            },
+                                            from = transferJson.getString("from"),
+                                            to = transferJson.getString("to"),
+                                            amountPaise = transferJson.getLong("amountPaise"),
+                                            settledAt = transferJson.optLong("settledAt", 0L)
+                                        )
+                                    )
+                                }
+                            }
+                        } ?: emptyList()
                     )
                 )
             }
@@ -92,6 +122,9 @@ class LocalGroupRepository(context: Context) {
                             .put("description", payment.description)
                             .apply {
                                 payment.tripDay?.let { put("tripDay", it) }
+                                if (payment.participantIds.isNotEmpty()) {
+                                    put("participantIds", JSONArray(payment.participantIds))
+                                }
                             }
                     )
                 }
@@ -114,9 +147,23 @@ class LocalGroupRepository(context: Context) {
                 summariesJson.put(day.toString(), summary)
             }
             groupJson.put("dailySummaries", summariesJson)
+            val settledJson = JSONArray()
+            group.settledTransfers.forEach { transfer ->
+                settledJson.put(
+                    JSONObject()
+                        .put("scopeDay", transfer.scopeDay ?: JSONObject.NULL)
+                        .put("from", transfer.from)
+                        .put("to", transfer.to)
+                        .put("amountPaise", transfer.amountPaise)
+                        .put("settledAt", transfer.settledAt)
+                )
+            }
+            groupJson.put("settledTransfers", settledJson)
             groupsJson.put(groupJson)
         }
-        return preferences.edit().putString(GROUPS_KEY, groupsJson.toString()).commit()
+        // apply() saves in the background so the screen never waits for disk writes.
+        preferences.edit().putString(GROUPS_KEY, groupsJson.toString()).apply()
+        return true
     }
 
     private companion object {
